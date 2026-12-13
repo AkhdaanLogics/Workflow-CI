@@ -155,13 +155,15 @@ jobs:
 
       - name: Tag and push Docker image
         run: |
+          SHA_SHORT=$(echo ${{ github.sha }} | cut -c1-8)
           docker tag wine-quality-model:latest ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
-          docker tag wine-quality-model:latest ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${{ github.sha::8 }}
+          docker tag wine-quality-model:latest ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${SHA_SHORT}
           docker push ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
-          docker push ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${{ github.sha::8 }}
+          docker push ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${SHA_SHORT}
 
       - name: Output Docker image URL
         run: |
+          SHA_SHORT=$(echo ${{ github.sha }} | cut -c1-8)
           echo "Docker Image: ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest"
           echo "Docker Hub: https://hub.docker.com/r/${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model"
 
