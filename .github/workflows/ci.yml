@@ -66,14 +66,13 @@ jobs:
         run: |
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
-          mlflow run . \
-            --env-manager local \
-            -P n_estimators=100 \
-            -P max_depth=10 \
-            -P min_samples_split=5 \
-            -P min_samples_leaf=2 \
-            -P random_state=42 \
-            -P model_type=${{ github.event.inputs.model_type || 'RandomForest' }}
+          python modelling.py \
+            --n_estimators 100 \
+            --max_depth 10 \
+            --min_samples_split 5 \
+            --min_samples_leaf 2 \
+            --random_state 42 \
+            --model_type ${{ github.event.inputs.model_type || 'RandomForest' }}
 
       - name: Run MLflow Project (tuning entry point)
         if: ${{ github.event.inputs.run_tuning == 'true' }}
@@ -81,9 +80,8 @@ jobs:
         run: |
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
-          mlflow run . -e tune \
-            --env-manager local \
-            -P model_type=${{ github.event.inputs.model_type || 'RandomForest' }}
+          python modelling_tuning.py \
+            --model_type ${{ github.event.inputs.model_type || 'RandomForest' }}
 
       - name: Verify MLflow artifacts
         run: |
@@ -91,8 +89,9 @@ jobs:
           conda activate mlproject
           python -c "
           import mlflow
+          mlflow.set_tracking_uri('http://127.0.0.1:5000')
           client = mlflow.tracking.MlflowClient()
-          runs = client.search_runs(experiment_ids=['0', '1'], max_results=5, order_by=['start_time DESC'])
+          runs = client.search_runs(experiment_ids=['0'], max_results=5, order_by=['start_time DESC'])
           for run in runs:
               print(f'Run: {run.info.run_id} | Status: {run.info.status}')
               artifacts = client.list_artifacts(run.info.run_id)
@@ -140,14 +139,13 @@ jobs:
         run: |
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
-          mlflow run . \
-            --env-manager local \
-            -P n_estimators=100 \
-            -P max_depth=10 \
-            -P min_samples_split=5 \
-            -P min_samples_leaf=2 \
-            -P random_state=42 \
-            -P model_type=RandomForest
+          python modelling.py \
+            --n_estimators 100 \
+            --max_depth 10 \
+            --min_samples_split 5 \
+            --min_samples_leaf 2 \
+            --random_state 42 \
+            --model_type RandomForest
 
       - name: Get latest run ID
         id: get_run
