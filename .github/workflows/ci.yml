@@ -151,7 +151,7 @@ jobs:
 
       - name: Copy model for Docker serving
         run: |
-          cp -r MLProject/wine-quality-model-pyfunc ./model
+          cp -r MLProject/wine-quality-model-serving ./model
 
       - name: Build Docker image
         run: |

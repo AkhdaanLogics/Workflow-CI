@@ -203,6 +203,15 @@ def main():
         )
         print(f"✅ Model saved locally (pyfunc) to: {pyfunc_model_dir}")
         
+        # Save model for Docker serving (simple joblib format - no MLflow wrapper)
+        serving_model_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wine-quality-model-serving")
+        if os.path.exists(serving_model_dir):
+            shutil.rmtree(serving_model_dir)
+        os.makedirs(os.path.join(serving_model_dir, "artifacts"))
+        joblib.dump(model, os.path.join(serving_model_dir, "artifacts", "model.pkl"))
+        joblib.dump(scaler, os.path.join(serving_model_dir, "artifacts", "scaler.pkl"))
+        print(f"✅ Model saved for serving to: {serving_model_dir}")
+        
         # Log preprocessing artifacts
         mlflow.log_artifact(os.path.join(data_dir, "scaler.pkl"), "preprocessing")
         mlflow.log_artifact(os.path.join(data_dir, "feature_names.txt"), "preprocessing")
