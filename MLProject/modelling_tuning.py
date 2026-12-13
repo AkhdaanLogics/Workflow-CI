@@ -107,7 +107,7 @@ def main():
     models = {
         "RandomForest": RandomForestClassifier(random_state=42, n_jobs=-1),
         "GradientBoosting": GradientBoostingClassifier(random_state=42),
-        "LogisticRegression": LogisticRegression(random_state=42, max_iter=1000, multi_class='multinomial'),
+        "LogisticRegression": LogisticRegression(random_state=42, max_iter=1000),
     }
     
     param_grid = param_grids[args.model_type]
