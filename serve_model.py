@@ -1,5 +1,6 @@
 import os
 import mlflow.pyfunc
+import mlflow.sklearn
 import pandas as pd
 import traceback
 from flask import Flask, request, jsonify
@@ -17,8 +18,14 @@ def load_model():
         if os.path.exists(MODEL_PATH):
             print(f"Model path contents: {os.listdir(MODEL_PATH)}")
         
-        model = mlflow.pyfunc.load_model(MODEL_PATH)
-        print(f"✅ Model loaded from {MODEL_PATH}")
+        # Try loading as sklearn model first (disable conda env creation)
+        try:
+            model = mlflow.sklearn.load_model(MODEL_PATH)
+            print(f"✅ Model loaded as sklearn model from {MODEL_PATH}")
+        except Exception as e:
+            print(f"Sklearn load failed, trying pyfunc: {e}")
+            model = mlflow.pyfunc.load_model(MODEL_PATH, disable_env_creation=True)
+            print(f"✅ Model loaded as pyfunc model from {MODEL_PATH}")
     except Exception as e:
         print(f"❌ Failed to load model: {e}")
         traceback.print_exc()

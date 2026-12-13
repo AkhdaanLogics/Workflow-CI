@@ -6,6 +6,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
+# Install gunicorn first to avoid version conflicts
+RUN pip install --no-cache-dir gunicorn==21.2.0
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
