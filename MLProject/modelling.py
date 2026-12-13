@@ -8,6 +8,7 @@ import os
 import sys
 import argparse
 import warnings
+import shutil
 warnings.filterwarnings('ignore')
 
 import numpy as np
@@ -139,6 +140,13 @@ def main():
             signature=signature,
             input_example=X_train[:5]
         )
+        
+        # Also save model locally for Docker serving
+        local_model_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wine-quality-model")
+        if os.path.exists(local_model_dir):
+            shutil.rmtree(local_model_dir)
+        mlflow.sklearn.save_model(model, local_model_dir)
+        print(f"✅ Model saved locally to: {local_model_dir}")
         
         # Log preprocessing artifacts
         mlflow.log_artifact(os.path.join(data_dir, "scaler.pkl"), "preprocessing")

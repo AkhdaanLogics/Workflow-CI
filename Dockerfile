@@ -17,4 +17,8 @@ ENV EXPERIMENT_NAME=wine-quality-ci
 
 EXPOSE 5000
 
-CMD ["python", "MLProject/modelling.py", "--model_type", "RandomForest"]
+# Train model and save locally
+RUN python MLProject/modelling.py --model_type RandomForest
+
+# Serve the model using MLflow from local model directory
+CMD ["mlflow", "models", "serve", "-m", "/app/wine-quality-model", "-p", "5000", "--no-conda"]

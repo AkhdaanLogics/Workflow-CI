@@ -149,26 +149,6 @@ jobs:
             --random_state 42 \
             --model_type RandomForest
 
-      - name: Get latest run ID
-        id: get_run
-        run: |
-          source $HOME/miniconda/etc/profile.d/conda.sh
-          conda activate mlproject
-          python -c "
-          import mlflow
-          mlflow.set_tracking_uri('http://127.0.0.1:5000')
-          client = mlflow.tracking.MlflowClient()
-          exp = client.get_experiment_by_name('wine-quality-ci')
-          if exp:
-              runs = client.search_runs(experiment_ids=[exp.experiment_id], max_results=1, order_by=['start_time DESC'])
-              if runs:
-                  run_id = runs[0].info.run_id
-                  print(f'RUN_ID={run_id}')
-                  with open('run_id.txt', 'w') as f:
-                      f.write(run_id)
-          "
-        working-directory: ./MLProject
-
       - name: Build Docker image
         run: |
           docker build -t wine-quality-model:latest .
@@ -212,21 +192,22 @@ jobs:
         run: |
           python -c "
           import requests
-          import json
-          import numpy as np
-          
-          # Sample input (12 features)
-          sample = {
-              'inputs': [[7.4, 0.7, 0.0, 1.9, 0.076, 11.0, 34.0, 0.9978, 3.51, 0.56, 9.4, 0]]
-          }
-          
-          response = requests.post(
-              'http://localhost:5001/invocations',
-              headers={'Content-Type': 'application/json'},
-              data=json.dumps(sample)
-          )
-          print(f'Status: {response.status_code}')
-          print(f'Prediction: {response.json()}')
+           import json
+           import requests
+           import pandas as pd
+           
+           # Sample input (12 features)
+           sample = {
+               'dataframe_records': [[7.4, 0.7, 0.0, 1.9, 0.076, 11.0, 34.0, 0.9978, 3.51, 0.56, 9.4, 0]]
+           }
+           
+           response = requests.post(
+               'http://localhost:5001/invocations',
+               headers={'Content-Type': 'application/json'},
+               data=json.dumps(sample)
+           )
+           print(f'Status: {response.status_code}')
+           print(f'Prediction: {response.json()}')
           "
 
       - name: Cleanup
