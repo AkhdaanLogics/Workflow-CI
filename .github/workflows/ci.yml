@@ -190,16 +190,20 @@ jobs:
       - name: Run model server
         run: |
           docker run -d --name model-server -p 5001:5000 ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
+          sleep 10
+          echo "=== Container logs ==="
+          docker logs model-server
+          echo "=== Container status ==="
+          docker ps -a
           # Wait for server to be ready
           for i in $(seq 1 30); do
-            if curl -s http://localhost:5001/health > /dev/null 2>&1; then
+            if curl -s http://localhost:5001/invocations -X POST -H "Content-Type: application/json" -d '{"dataframe_records":[[7.4,0.7,0.0,1.9,0.076,11.0,34.0,0.9978,3.51,0.56,9.4,0]]}' > /dev/null 2>&1; then
               echo "Server is ready after $i seconds"
               break
             fi
             echo "Waiting... attempt $i"
             sleep 2
           done
-          curl -s http://localhost:5001/health
 
       - name: Test inference
         run: |
