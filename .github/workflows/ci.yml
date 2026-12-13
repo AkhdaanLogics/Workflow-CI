@@ -197,7 +197,6 @@ jobs:
           python -c "
           import requests
           import json
-          import pandas as pd
           
           # Sample input (12 features)
           sample = {
