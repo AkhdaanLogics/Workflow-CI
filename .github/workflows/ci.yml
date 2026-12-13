@@ -42,9 +42,16 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install MLflow and dependencies
+      - name: Install miniconda and MLflow
         run: |
-          python -m pip install --upgrade pip
+          curl -L -o miniconda.sh https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
+          bash miniconda.sh -b -p $HOME/miniconda
+          echo "$HOME/miniconda/bin" >> $GITHUB_PATH
+          conda init bash
+          echo "source activate" > /dev/null
+          conda create -n mlproject -y python=3.12
+          conda activate mlproject
+          pip install --upgrade pip
           pip install mlflow==2.19.0
 
       - name: Start MLflow server
@@ -56,6 +63,8 @@ jobs:
       - name: Run MLflow Project (main entry point)
         working-directory: ./MLProject
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           mlflow run . \
             -P n_estimators=100 \
             -P max_depth=10 \
@@ -68,11 +77,15 @@ jobs:
         if: ${{ github.event.inputs.run_tuning == 'true' }}
         working-directory: ./MLProject
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           mlflow run . -e tune \
             -P model_type=${{ github.event.inputs.model_type || 'RandomForest' }}
 
       - name: Verify MLflow artifacts
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           python -c "
           import mlflow
           client = mlflow.tracking.MlflowClient()
@@ -81,7 +94,7 @@ jobs:
               print(f'Run: {run.info.run_id} | Status: {run.info.status}')
               artifacts = client.list_artifacts(run.info.run_id)
               for art in artifacts:
-                  print(f'  📄 {art.path}')
+                  print(f'  {art.path}')
           "
 
   build-docker-image:
@@ -100,19 +113,31 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install MLflow
+      - name: Install miniconda and MLflow
         run: |
-          python -m pip install --upgrade pip
+          curl -L -o miniconda.sh https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
+          bash miniconda.sh -b -p $HOME/miniconda
+          echo "$HOME/miniconda/bin" >> $GITHUB_PATH
+          conda init bash
+          echo "source activate" > /dev/null
+          conda create -n mlproject -y python=3.12
+          conda activate mlproject
+          pip install --upgrade pip
           pip install mlflow==2.19.0
 
       - name: Start MLflow server
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           mlflow ui --host 0.0.0.0 --port 5000 &
           sleep 10
+          curl -f http://localhost:5000 || exit 1
 
       - name: Run MLflow Project to generate model
         working-directory: ./MLProject
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           mlflow run . \
             -P n_estimators=100 \
             -P max_depth=10 \
@@ -124,6 +149,8 @@ jobs:
       - name: Get latest run ID
         id: get_run
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           python -c "
           import mlflow
           client = mlflow.tracking.MlflowClient()
@@ -138,6 +165,8 @@ jobs:
 
       - name: Build Docker image with MLflow
         run: |
+          source $HOME/miniconda/etc/profile.d/conda.sh
+          conda activate mlproject
           RUN_ID=$(cat ./MLProject/run_id.txt)
           mlflow models build-docker \
             -m "runs:/${RUN_ID}/model" \
