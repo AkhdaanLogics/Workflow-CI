@@ -149,6 +149,10 @@ jobs:
             --random_state 42 \
             --model_type RandomForest
 
+      - name: Copy model for Docker serving
+        run: |
+          cp -r MLProject/wine-quality-model ./model
+
       - name: Build Docker image
         run: |
           docker build -t wine-quality-model:latest .
