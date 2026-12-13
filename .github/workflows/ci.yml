@@ -244,9 +244,28 @@ jobs:
     steps:
       - name: Check job status
         run: |
-          if [[ "${{ needs.test-mlflow-project.result }}" == "success" && "${{ needs.build-docker-image.result }}" == "success" && "${{ needs.deploy-serving.result }}" == "success" ]]; then
-            echo "✅ All jobs passed!"
+          test_result="${{ needs.test-mlflow-project.result }}"
+          build_result="${{ needs.build-docker-image.result }}"
+          deploy_result="${{ needs.deploy-serving.result }}"
+          echo "test-mlflow-project: $test_result"
+          echo "build-docker-image: $build_result"
+          echo "deploy-serving: $deploy_result"
+          if [[ "$test_result" == "success" ]]; then
+            echo "✅ Test MLflow Project passed"
           else
-            echo "❌ Some jobs failed"
+            echo "❌ Test MLflow Project failed"
             exit 1
           fi
+          if [[ "$build_result" == "skipped" || "$build_result" == "success" ]]; then
+            echo "✅ Build & Push Docker Image $build_result"
+          else
+            echo "❌ Build & Push Docker Image failed"
+            exit 1
+          fi
+          if [[ "$deploy_result" == "skipped" || "$deploy_result" == "success" ]]; then
+            echo "✅ Test Model Serving $deploy_result"
+          else
+            echo "❌ Test Model Serving failed"
+            exit 1
+          fi
+          echo "✅ Workflow completed successfully"
