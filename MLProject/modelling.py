@@ -9,6 +9,7 @@ import sys
 import argparse
 import warnings
 import shutil
+import cloudpickle
 warnings.filterwarnings('ignore')
 
 import numpy as np
@@ -16,11 +17,39 @@ import pandas as pd
 import joblib
 import mlflow
 import mlflow.sklearn
+import mlflow.pyfunc
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
 from mlflow.models.signature import infer_signature
+
+
+class WineQualityModel(mlflow.pyfunc.PythonModel):
+    """Custom PythonModel for wine quality classification."""
+    
+    def load_context(self, context):
+        import joblib
+        self.model = joblib.load(context.artifacts["model"])
+        self.scaler = joblib.load(context.artifacts["scaler"])
+    
+    def predict(self, context, model_input):
+        import pandas as pd
+        import numpy as np
+        if isinstance(model_input, dict):
+            if "dataframe_records" in model_input:
+                df = pd.DataFrame(model_input["dataframe_records"])
+            elif "dataframe_split" in model_input:
+                df = pd.DataFrame(**model_input["dataframe_split"])
+            else:
+                df = pd.DataFrame(model_input)
+        elif isinstance(model_input, pd.DataFrame):
+            df = model_input
+        else:
+            df = pd.DataFrame(model_input)
+        
+        scaled = self.scaler.transform(df)
+        return self.model.predict(scaled)
 
 
 def load_preprocessed_data(data_dir: str = None):
@@ -132,7 +161,7 @@ def main():
         print(f"Recall: {recall:.4f}")
         print(f"F1-Score: {f1:.4f}")
         
-        # Log model with signature
+        # Log model with signature (sklearn flavor for MLflow tracking)
         signature = infer_signature(X_train, y_pred)
         mlflow.sklearn.log_model(
             model,
@@ -141,12 +170,38 @@ def main():
             input_example=X_train[:5]
         )
         
-        # Also save model locally for Docker serving
+        # Also save model locally for Docker serving (sklearn flavor)
         local_model_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wine-quality-model")
         if os.path.exists(local_model_dir):
             shutil.rmtree(local_model_dir)
         mlflow.sklearn.save_model(model, local_model_dir)
-        print(f"✅ Model saved locally to: {local_model_dir}")
+        print(f"✅ Model saved locally (sklearn) to: {local_model_dir}")
+        
+        # Save model as pyfunc for portable Docker serving
+        pyfunc_model_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wine-quality-model-pyfunc")
+        if os.path.exists(pyfunc_model_dir):
+            shutil.rmtree(pyfunc_model_dir)
+        
+        # Save model and scaler as artifacts for pyfunc
+        artifacts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model_artifacts")
+        if os.path.exists(artifacts_dir):
+            shutil.rmtree(artifacts_dir)
+        os.makedirs(artifacts_dir)
+        
+        joblib.dump(model, os.path.join(artifacts_dir, "model.pkl"))
+        joblib.dump(scaler, os.path.join(artifacts_dir, "scaler.pkl"))
+        
+        mlflow.pyfunc.save_model(
+            path=pyfunc_model_dir,
+            python_model=WineQualityModel(),
+            artifacts={
+                "model": os.path.join(artifacts_dir, "model.pkl"),
+                "scaler": os.path.join(artifacts_dir, "scaler.pkl")
+            },
+            signature=signature,
+            input_example=X_train[:5]
+        )
+        print(f"✅ Model saved locally (pyfunc) to: {pyfunc_model_dir}")
         
         # Log preprocessing artifacts
         mlflow.log_artifact(os.path.join(data_dir, "scaler.pkl"), "preprocessing")
