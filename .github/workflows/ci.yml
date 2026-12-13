@@ -1,0 +1,222 @@
+name: MLflow Project CI/CD
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'MLProject/**'
+  workflow_dispatch:
+    inputs:
+      model_type:
+        description: 'Model type to train'
+        required: true
+        default: 'RandomForest'
+        type: choice
+        options:
+          - RandomForest
+          - GradientBoosting
+          - LogisticRegression
+      run_tuning:
+        description: 'Run hyperparameter tuning'
+        required: true
+        default: false
+        type: boolean
+
+env:
+  DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+  DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
+  MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+
+jobs:
+  test-mlflow-project:
+    name: Test MLflow Project
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.7'
+          cache: 'pip'
+
+      - name: Install MLflow and dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install mlflow==2.19.0
+
+      - name: Start MLflow server
+        run: |
+          mlflow ui --host 0.0.0.0 --port 5000 &
+          sleep 10
+          curl -f http://localhost:5000 || exit 1
+
+      - name: Run MLflow Project (main entry point)
+        working-directory: ./MLProject
+        run: |
+          mlflow run . \
+            -P n_estimators=100 \
+            -P max_depth=10 \
+            -P min_samples_split=5 \
+            -P min_samples_leaf=2 \
+            -P random_state=42 \
+            -P model_type=${{ github.event.inputs.model_type || 'RandomForest' }}
+
+      - name: Run MLflow Project (tuning entry point)
+        if: ${{ github.event.inputs.run_tuning == 'true' }}
+        working-directory: ./MLProject
+        run: |
+          mlflow run . -e tune \
+            -P model_type=${{ github.event.inputs.model_type || 'RandomForest' }}
+
+      - name: Verify MLflow artifacts
+        run: |
+          python -c "
+          import mlflow
+          client = mlflow.tracking.MlflowClient()
+          runs = client.search_runs(experiment_ids=['0', '1'], max_results=5, order_by=['start_time DESC'])
+          for run in runs:
+              print(f'Run: {run.info.run_id} | Status: {run.info.status}')
+              artifacts = client.list_artifacts(run.info.run_id)
+              for art in artifacts:
+                  print(f'  📄 {art.path}')
+          "
+
+  build-docker-image:
+    name: Build & Push Docker Image
+    needs: test-mlflow-project
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.inputs.run_tuning == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.7'
+          cache: 'pip'
+
+      - name: Install MLflow
+        run: |
+          python -m pip install --upgrade pip
+          pip install mlflow==2.19.0
+
+      - name: Start MLflow server
+        run: |
+          mlflow ui --host 0.0.0.0 --port 5000 &
+          sleep 10
+
+      - name: Run MLflow Project to generate model
+        working-directory: ./MLProject
+        run: |
+          mlflow run . \
+            -P n_estimators=100 \
+            -P max_depth=10 \
+            -P min_samples_split=5 \
+            -P min_samples_leaf=2 \
+            -P random_state=42 \
+            -P model_type=RandomForest
+
+      - name: Get latest run ID
+        id: get_run
+        run: |
+          python -c "
+          import mlflow
+          client = mlflow.tracking.MlflowClient()
+          runs = client.search_runs(experiment_ids=['0'], max_results=1, order_by=['start_time DESC'])
+          if runs:
+              run_id = runs[0].info.run_id
+              print(f'RUN_ID={run_id}')
+              with open('run_id.txt', 'w') as f:
+                  f.write(run_id)
+          "
+        working-directory: ./MLProject
+
+      - name: Build Docker image with MLflow
+        run: |
+          RUN_ID=$(cat ./MLProject/run_id.txt)
+          mlflow models build-docker \
+            -m "runs:/${RUN_ID}/model" \
+            -n "wine-quality-model" \
+            --enable-mlserver
+        working-directory: ./
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DOCKER_HUB_USERNAME }}
+          password: ${{ env.DOCKER_HUB_TOKEN }}
+
+      - name: Tag and push Docker image
+        run: |
+          docker tag wine-quality-model:latest ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
+          docker tag wine-quality-model:latest ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${{ github.sha::8 }}
+          docker push ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
+          docker push ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${{ github.sha::8 }}
+
+      - name: Output Docker image URL
+        run: |
+          echo "Docker Image: ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest"
+          echo "Docker Hub: https://hub.docker.com/r/${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model"
+
+  deploy-serving:
+    name: Test Model Serving
+    needs: build-docker-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull Docker image
+        run: |
+          docker pull ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
+
+      - name: Run model server
+        run: |
+          docker run -d --name model-server -p 5001:5000 ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
+          sleep 15
+
+      - name: Test inference
+        run: |
+          python -c "
+          import requests
+          import json
+          import numpy as np
+          
+          # Sample input (12 features)
+          sample = {
+              'inputs': [[7.4, 0.7, 0.0, 1.9, 0.076, 11.0, 34.0, 0.9978, 3.51, 0.56, 9.4, 0]]
+          }
+          
+          response = requests.post(
+              'http://localhost:5001/invocations',
+              headers={'Content-Type': 'application/json'},
+              data=json.dumps(sample)
+          )
+          print(f'Status: {response.status_code}')
+          print(f'Prediction: {response.json()}')
+          "
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker stop model-server
+          docker rm model-server
+
+  notify:
+    name: Notify Status
+    needs: [test-mlflow-project, build-docker-image, deploy-serving]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Check job status
+        run: |
+          if [[ "${{ needs.test-mlflow-project.result }}" == "success" && "${{ needs.build-docker-image.result }}" == "success" && "${{ needs.deploy-serving.result }}" == "success" ]]; then
+            echo "✅ All jobs passed!"
+          else
+            echo "❌ Some jobs failed"
+            exit 1
+          fi

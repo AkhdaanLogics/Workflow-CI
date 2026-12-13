@@ -1,0 +1,16 @@
+name: wine-quality-env
+channels:
+  - defaults
+  - conda-forge
+dependencies:
+  - python=3.12.7
+  - pip
+  - pip:
+      - mlflow==2.19.0
+      - pandas==2.2.0
+      - numpy==1.26.4
+      - scikit-learn==1.4.0
+      - joblib==1.4.0
+      - matplotlib==3.8.0
+      - seaborn==0.13.0
+      - dagshub==0.7.3
