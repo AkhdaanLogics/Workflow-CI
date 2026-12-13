@@ -67,6 +67,7 @@ jobs:
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
           mlflow run . \
+            --env-manager local \
             -P n_estimators=100 \
             -P max_depth=10 \
             -P min_samples_split=5 \
@@ -81,6 +82,7 @@ jobs:
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
           mlflow run . -e tune \
+            --env-manager local \
             -P model_type=${{ github.event.inputs.model_type || 'RandomForest' }}
 
       - name: Verify MLflow artifacts
@@ -139,6 +141,7 @@ jobs:
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
           mlflow run . \
+            --env-manager local \
             -P n_estimators=100 \
             -P max_depth=10 \
             -P min_samples_split=5 \
