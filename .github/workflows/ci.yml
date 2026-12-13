@@ -169,15 +169,9 @@ jobs:
           "
         working-directory: ./MLProject
 
-      - name: Build Docker image with MLflow
+      - name: Build Docker image
         run: |
-          source $HOME/miniconda/etc/profile.d/conda.sh
-          conda activate mlproject
-          RUN_ID=$(cat ./MLProject/run_id.txt)
-          mlflow models build-docker \
-            -m "runs:/${RUN_ID}/model" \
-            -n "wine-quality-model" \
-            --enable-mlserver
+          docker build -t wine-quality-model:latest .
         working-directory: ./
 
       - name: Login to Docker Hub
