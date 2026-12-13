@@ -91,12 +91,14 @@ jobs:
           import mlflow
           mlflow.set_tracking_uri('http://127.0.0.1:5000')
           client = mlflow.tracking.MlflowClient()
-          runs = client.search_runs(experiment_ids=['0'], max_results=5, order_by=['start_time DESC'])
-          for run in runs:
-              print(f'Run: {run.info.run_id} | Status: {run.info.status}')
-              artifacts = client.list_artifacts(run.info.run_id)
-              for art in artifacts:
-                  print(f'  {art.path}')
+          exp = client.get_experiment_by_name('wine-quality-ci')
+          if exp:
+              runs = client.search_runs(experiment_ids=[exp.experiment_id], max_results=5, order_by=['start_time DESC'])
+              for run in runs:
+                  print(f'Run: {run.info.run_id} | Status: {run.info.status}')
+                  artifacts = client.list_artifacts(run.info.run_id)
+                  for art in artifacts:
+                      print(f'  {art.path}')
           "
 
   build-docker-image:
@@ -154,13 +156,16 @@ jobs:
           conda activate mlproject
           python -c "
           import mlflow
+          mlflow.set_tracking_uri('http://127.0.0.1:5000')
           client = mlflow.tracking.MlflowClient()
-          runs = client.search_runs(experiment_ids=['0'], max_results=1, order_by=['start_time DESC'])
-          if runs:
-              run_id = runs[0].info.run_id
-              print(f'RUN_ID={run_id}')
-              with open('run_id.txt', 'w') as f:
-                  f.write(run_id)
+          exp = client.get_experiment_by_name('wine-quality-ci')
+          if exp:
+              runs = client.search_runs(experiment_ids=[exp.experiment_id], max_results=1, order_by=['start_time DESC'])
+              if runs:
+                  run_id = runs[0].info.run_id
+                  print(f'RUN_ID={run_id}')
+                  with open('run_id.txt', 'w') as f:
+                      f.write(run_id)
           "
         working-directory: ./MLProject
 
