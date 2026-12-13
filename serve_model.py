@@ -1,6 +1,7 @@
 import os
 import mlflow.pyfunc
 import pandas as pd
+import traceback
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
@@ -11,10 +12,16 @@ model = None
 def load_model():
     global model
     try:
+        print(f"Loading model from {MODEL_PATH}")
+        print(f"Model path exists: {os.path.exists(MODEL_PATH)}")
+        if os.path.exists(MODEL_PATH):
+            print(f"Model path contents: {os.listdir(MODEL_PATH)}")
+        
         model = mlflow.pyfunc.load_model(MODEL_PATH)
         print(f"✅ Model loaded from {MODEL_PATH}")
     except Exception as e:
         print(f"❌ Failed to load model: {e}")
+        traceback.print_exc()
         raise
 
 @app.route("/health", methods=["GET"])
@@ -38,6 +45,7 @@ def invocations():
         predictions = model.predict(df)
         return jsonify({"predictions": predictions.tolist()})
     except Exception as e:
+        traceback.print_exc()
         return jsonify({"error": str(e)}), 500
 
 if __name__ == "__main__":
