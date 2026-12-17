@@ -1,0 +1,32 @@
+name: Machine Learning Workflow CI
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  retrain-model:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Install MLflow & Dependencies
+      run: |
+        pip install mlflow scikit-learn pandas numpy
+
+    - name: Run MLProject (Re-train Model)
+      run: |
+        mlflow run Workflow-CI/MLProject --no-conda
+
+    - name: Archive Model Artifacts (Skilled Criteria)
+      uses: actions/upload-artifact@v3
+      with:
+        name: model-artifacts
+        path: mlruns/
