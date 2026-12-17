@@ -106,29 +106,49 @@ jobs:
     needs: test-mlflow-project
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event.inputs.run_tuning == 'true'
+    outputs:
+      ready: ${{ steps.docker_secrets.outputs.ready }}
     steps:
+      - name: Check Docker Hub secrets
+        id: docker_secrets
+        env:
+          DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKER_HUB_USERNAME" ] && [ -n "$DOCKER_HUB_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Docker Hub secrets are not configured; Docker build/push will be skipped."
+          fi
+
       - name: Checkout repository
+        if: steps.docker_secrets.outputs.ready == 'true'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
+        if: steps.docker_secrets.outputs.ready == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Install MLflow and dependencies (pip only for binary compatibility)
+        if: steps.docker_secrets.outputs.ready == 'true'
         run: |
           pip install --upgrade pip
           pip install mlflow==2.19.0 scikit-learn==1.4.0 pandas==2.2.0 numpy==1.26.4 joblib==1.4.0 seaborn==0.13.2 matplotlib==3.8.0
 
       - name: Start MLflow server
+        if: steps.docker_secrets.outputs.ready == 'true'
         run: |
           mlflow ui --host 0.0.0.0 --port 5000 &
           sleep 10
           curl -f http://localhost:5000 || exit 1
 
       - name: Run MLflow Project to generate model
+        if: steps.docker_secrets.outputs.ready == 'true'
         working-directory: ./MLProject
         run: |
           python modelling.py \
@@ -140,21 +160,26 @@ jobs:
             --model_type RandomForest
 
       - name: Copy model for Docker serving
+        if: steps.docker_secrets.outputs.ready == 'true'
         run: |
+          test -d MLProject/wine-quality-model-serving
           cp -r MLProject/wine-quality-model-serving ./model
 
       - name: Build Docker image
+        if: steps.docker_secrets.outputs.ready == 'true'
         run: |
           docker build -t wine-quality-model:latest .
         working-directory: ./
 
       - name: Login to Docker Hub
+        if: steps.docker_secrets.outputs.ready == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ env.DOCKER_HUB_USERNAME }}
           password: ${{ env.DOCKER_HUB_TOKEN }}
 
       - name: Tag and push Docker image
+        if: steps.docker_secrets.outputs.ready == 'true'
         run: |
           SHA_SHORT=$(echo ${{ github.sha }} | cut -c1-8)
           docker tag wine-quality-model:latest ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest
@@ -163,6 +188,7 @@ jobs:
           docker push ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:${SHA_SHORT}
 
       - name: Output Docker image URL
+        if: steps.docker_secrets.outputs.ready == 'true'
         run: |
           SHA_SHORT=$(echo ${{ github.sha }} | cut -c1-8)
           echo "Docker Image: ${{ env.DOCKER_HUB_USERNAME }}/wine-quality-model:latest"
@@ -172,6 +198,7 @@ jobs:
     name: Test Model Serving
     needs: build-docker-image
     runs-on: ubuntu-latest
+    if: needs.build-docker-image.outputs.ready == 'true'
     steps:
       - name: Pull Docker image
         run: |

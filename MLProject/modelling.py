@@ -4,6 +4,7 @@ from pathlib import Path
 import mlflow
 import mlflow.sklearn
 import numpy as np
+import joblib
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 
@@ -50,4 +51,8 @@ if __name__ == "__main__":
         mlflow.sklearn.log_model(
             model, "model", serialization_format="pickle"
         )
+        serving_dir = Path(__file__).resolve().parent / "wine-quality-model-serving" / "artifacts"
+        serving_dir.mkdir(parents=True, exist_ok=True)
+        joblib.dump(model, serving_dir / "model.pkl")
+        joblib.dump(joblib.load(base_dir / "scaler.pkl"), serving_dir / "scaler.pkl")
         print(f"Training selesai. Accuracy={accuracy_score(y_test, predictions):.4f}")
