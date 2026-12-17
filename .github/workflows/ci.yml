@@ -62,26 +62,24 @@ jobs:
           curl -f http://localhost:5000 || exit 1
 
       - name: Run MLflow Project (main entry point)
-        working-directory: ./MLProject
         run: |
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
-          python modelling.py \
-            --n_estimators 100 \
-            --max_depth 10 \
-            --min_samples_split 5 \
-            --min_samples_leaf 2 \
-            --random_state 42 \
-            --model_type ${{ github.event.inputs.model_type || 'RandomForest' }}
+          mlflow run ./MLProject --env-manager local \
+            -P n_estimators=100 \
+            -P max_depth=10 \
+            -P min_samples_split=5 \
+            -P min_samples_leaf=2 \
+            -P random_state=42 \
+            -P model_type="${{ github.event.inputs.model_type || 'RandomForest' }}"
 
       - name: Run MLflow Project (tuning entry point)
         if: ${{ github.event.inputs.run_tuning == 'true' }}
-        working-directory: ./MLProject
         run: |
           source $HOME/miniconda/etc/profile.d/conda.sh
           conda activate mlproject
-          python modelling_tuning.py \
-            --model_type ${{ github.event.inputs.model_type || 'RandomForest' }}
+          mlflow run ./MLProject --env-manager local -e tune \
+            -P model_type="${{ github.event.inputs.model_type || 'RandomForest' }}"
 
       - name: Verify MLflow artifacts
         run: |
@@ -151,13 +149,14 @@ jobs:
         if: steps.docker_secrets.outputs.ready == 'true'
         working-directory: ./MLProject
         run: |
-          python modelling.py \
-            --n_estimators 100 \
-            --max_depth 10 \
-            --min_samples_split 5 \
-            --min_samples_leaf 2 \
-            --random_state 42 \
-            --model_type RandomForest
+          cd ..
+          mlflow run ./MLProject --env-manager local \
+            -P n_estimators=100 \
+            -P max_depth=10 \
+            -P min_samples_split=5 \
+            -P min_samples_leaf=2 \
+            -P random_state=42 \
+            -P model_type=RandomForest
 
       - name: Copy model for Docker serving
         if: steps.docker_secrets.outputs.ready == 'true'
